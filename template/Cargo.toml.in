@@ -218,6 +218,15 @@ features = [
     #+    "defmt",
     #%endif
 ]
+
+[dependencies.esp-metadata-generated]
+#%if template_origin == "repository"
+path = "{{ template_repo }}/esp-metadata-generated"
+#%else
+#+git = "{{ template_url }}"
+#+rev = "{{ template_commit }}"
+#%endif
+features = ["{{ chip.name }}"]
 #%endif alloc
 
 #%if option("embassy") || option("wifi") || option("ble-trouble")

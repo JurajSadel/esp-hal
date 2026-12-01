@@ -53,6 +53,12 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
 
 //%if option("alloc")
 extern crate alloc;
+
+// Full `.dram2_uninit` region for this chip.
+const DRAM2_UNINIT_SIZE: usize = {
+    let range: core::ops::Range<usize> = esp_metadata_generated::memory_range!("DRAM2_UNINIT");
+    range.end - range.start
+};
 //%endif
 
 // This creates a default app-descriptor required by the esp-idf bootloader.
@@ -118,7 +124,7 @@ fn main() -> ! {
     {{ reserved_gpio_code }}
 
     //%if option("alloc")
-    esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: {{ str(chip.dram2_uninit_size) }});
+    esp_alloc::heap_allocator!(#[esp_hal::ram(reclaimed)] size: DRAM2_UNINIT_SIZE);
     //%endif alloc
 
     loop {
