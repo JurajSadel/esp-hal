@@ -377,6 +377,8 @@ pub struct UsbSerialJtagTx<'d, Dm: DriverMode> {
     tx_timeout: Option<Duration>,
     /// A blocking wait timed out, and the host has taken no packet since.
     timed_out: bool,
+    /// `WR_DONE` was set again for the packet in the FIFO.
+    packet_resubmitted: bool,
 }
 
 /// USB Serial/JTAG receiver.
@@ -771,6 +773,7 @@ where
             transfer_open: false,
             tx_timeout: None,
             timed_out: false,
+            packet_resubmitted: false,
         }
     }
 
@@ -780,8 +783,15 @@ where
     /// After a cold boot, the host can leave a packet of the boot ROM in the FIFO until `WR_DONE`
     /// is set again (esp-rs/esp-hal#7044). ESP-IDF treats `WR_DONE` on a submitted packet as a
     /// no-op, so this sends no extra packet.
-    fn resubmit_pending_packet(&self) {
-        self.regs().ep1_conf().modify(|_, w| w.wr_done().set_bit());
+    ///
+    /// Sets `WR_DONE` once per packet. On the ESP32-H2 and the ESP32-H21, setting it on every poll
+    /// of a repeatedly cancelled [`UsbSerialJtagTx::write_async`] stops the host from taking
+    /// packets.
+    fn resubmit_pending_packet(&mut self) {
+        if !self.packet_resubmitted {
+            self.regs().ep1_conf().modify(|_, w| w.wr_done().set_bit());
+            self.packet_resubmitted = true;
+        }
     }
 
     fn into_mode<Dm2: DriverMode>(self) -> UsbSerialJtagTx<'d, Dm2> {
@@ -792,6 +802,7 @@ where
             transfer_open: self.transfer_open,
             tx_timeout: self.tx_timeout,
             timed_out: self.timed_out,
+            packet_resubmitted: self.packet_resubmitted,
         }
     }
 
@@ -888,6 +899,7 @@ where
 
         if written > 0 {
             self.transfer_open = true;
+            self.packet_resubmitted = false;
         }
 
         written
@@ -907,6 +919,7 @@ where
             // With an empty FIFO, this sends a zero-length packet, which ends the transfer.
             self.regs().ep1_conf().modify(|_, w| w.wr_done().set_bit());
             self.transfer_open = false;
+            self.packet_resubmitted = false;
             return false;
         }
         true
