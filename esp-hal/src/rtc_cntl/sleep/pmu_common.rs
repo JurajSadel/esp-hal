@@ -64,13 +64,11 @@ impl SleepTimeConfig {
 }
 
 /// Bit 0 of `RTC_SLEEP_MODE_REG`. The ROM runs the deep-sleep wake path only if it is set.
-#[cfg(sleep_keeps_usb_serial_jtag)]
 const SLEEP_MODE_DEEP: u32 = 1;
 
 /// Returns the address of `RTC_SLEEP_MODE_REG`.
 ///
 // See <https://github.com/espressif/esp-idf/blob/4dbfecac7e/components/esp_rom/esp32c6/include/esp32c6/rom/rtc.h#L68-L69>.
-#[cfg(sleep_keeps_usb_serial_jtag)]
 #[inline(always)]
 fn sleep_mode_reg() -> *mut u32 {
     cfg_select! {
@@ -82,7 +80,6 @@ fn sleep_mode_reg() -> *mut u32 {
 }
 
 /// Tells the ROM whether the coming sleep is a deep sleep.
-#[cfg(sleep_keeps_usb_serial_jtag)]
 #[inline(always)]
 pub(super) fn set_sleep_mode(deep: bool) {
     let reg = sleep_mode_reg();
@@ -106,10 +103,7 @@ pub(super) fn last_sleep_was_deep() -> bool {
 /// that use this function.
 ///
 // See <https://github.com/espressif/esp-idf/blob/4dbfecac7e/components/soc/esp32c6/include/soc/pmu_icg_mapping.h>.
-#[cfg(all(
-    sleep_keeps_usb_serial_jtag,
-    any(esp32c5, esp32c6, esp32c61, esp32h2, esp32h4)
-))]
+#[cfg(any(esp32c5, esp32c6, esp32c61, esp32h2, esp32h4))]
 #[inline(always)]
 pub(super) fn configure_hp_sleep_clocks(
     icg_func: u32,

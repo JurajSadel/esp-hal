@@ -21,6 +21,14 @@ The `keep_usb_serial_jtag_connected` field of [`RtcSleepConfig`], `true` by defa
 Serial/JTAG connected to a USB host across light sleep, so that the console and the debugger keep
 working. If the field is `false`, the light sleep disconnects USB Serial/JTAG from the host.
 "#,
+    soc_has_usb_device => r#"
+## USB Serial/JTAG
+
+Light sleep cannot keep USB Serial/JTAG running on this chip, so every light sleep disconnects it
+from the host. [`RtcSleepConfig::keep_usb_serial_jtag_connected`], `true` by default, makes light
+sleep refuse to start while a host is connected, so that the console and the debugger keep working.
+If it is `false`, light sleep also starts while a host is connected.
+"#,
     _ => "",
 }]
 #![doc = cfg_select! {
@@ -136,7 +144,7 @@ impl WakeupWaits {
 
 #[cfg(soc_has_pmu)]
 pub(crate) mod pmu_common;
-#[cfg(sleep_keeps_usb_serial_jtag)]
+#[cfg(soc_has_usb_device)]
 mod usb_serial_jtag;
 
 #[cfg_attr(esp32, path = "esp32.rs")]
@@ -180,11 +188,16 @@ pub enum LightSleep {
     ///
     /// The refusal holds until the state that caused it changes, so a second call refuses too.
     /// Wait for an interrupt instead.
+    #[cfg_attr(
+        all(soc_has_usb_device, not(sleep_keeps_usb_serial_jtag)),
+        doc = "\n\nA USB host connected to USB Serial/JTAG also refuses the sleep, unless [`RtcSleepConfig::keep_usb_serial_jtag_connected`] is `false`. The disconnect of the host raises no interrupt, so a caller must try the sleep again after a delay."
+    )]
     Refused,
 }
 
 #[cfg(supports_cpu_power_down)]
 use crate::rtc_cntl::cpu_retention;
+
 /// Prepares the sleep hardware, and clears the wakeup sources of the previous run.
 ///
 /// The wakeup-enable mask survives a deep-sleep wake, so here it still holds the request of the run
@@ -354,6 +367,10 @@ impl<'d> LowPower<'d> {
     /// neither case. For the caller, a rejected sleep and a very short sleep have the same
     /// result.
     #[cfg_attr(
+        all(soc_has_usb_device, not(sleep_keeps_usb_serial_jtag)),
+        doc = "\n\nThe function refuses the sleep while a USB host is connected to USB Serial/JTAG, unless [`RtcSleepConfig::keep_usb_serial_jtag_connected`] is `false`."
+    )]
+    #[cfg_attr(
         cpu_retention = "software",
         doc = "\n\nLight sleep suspends the caches. See [Optimization \
                level](crate#optimization-level) for the build requirement."
@@ -396,6 +413,11 @@ impl<'d> LowPower<'d> {
         config: RtcSleepConfig,
         may_sleep: Option<fn() -> bool>,
     ) -> LightSleep {
+        #[cfg(all(soc_has_usb_device, not(sleep_keeps_usb_serial_jtag)))]
+        if config.keep_usb_serial_jtag_connected() && usb_serial_jtag::host_connected() {
+            return LightSleep::Refused;
+        }
+
         if self.sleep(config, SleepKind::Light, true, may_sleep) {
             LightSleep::Refused
         } else {
@@ -768,7 +790,7 @@ fn sleep_transition(
         cpu_retention::prepare_cpu_retention(retention_buffer);
 
         let saved = config.start_sleep(wakeup_mask, reject_mask);
-        #[cfg(sleep_keeps_usb_serial_jtag)]
+        #[cfg(soc_has_usb_device)]
         let usb_serial_jtag = usb_serial_jtag::disconnect_for_sleep(config, kind);
         // After the CPU clock switch, because the RC_FAST disable path writes `CK8M_WAIT`.
         #[cfg(not(soc_has_pmu))]
@@ -813,7 +835,7 @@ fn sleep_transition(
         }
 
         config.finish_sleep();
-        #[cfg(sleep_keeps_usb_serial_jtag)]
+        #[cfg(soc_has_usb_device)]
         if let Some(usb_serial_jtag) = usb_serial_jtag {
             usb_serial_jtag.reconnect();
         }

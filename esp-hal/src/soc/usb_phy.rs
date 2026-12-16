@@ -10,7 +10,6 @@ pub enum PhyPads {
     UsbFs,
 }
 
-#[cfg(sleep_keeps_usb_serial_jtag)]
 impl PhyPads {
     /// Returns the GPIOs of the D- and D+ pads.
     pub(crate) fn gpios(self) -> [u8; 2] {

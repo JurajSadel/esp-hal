@@ -50,6 +50,32 @@ fn module_is_enabled() -> bool {
                 && cnnt.sys_usb_device_48m_clk_en().bit_is_set()
                 && cnnt.sys_usb_device_rst_en().bit_is_clear()
         }
+        esp32c3 => {
+            let system = crate::peripherals::SYSTEM::regs();
+            system
+                .perip_clk_en0()
+                .read()
+                .usb_device_clk_en()
+                .bit_is_set()
+                && system
+                    .perip_rst_en0()
+                    .read()
+                    .usb_device_rst()
+                    .bit_is_clear()
+        }
+        esp32s3 => {
+            let system = crate::peripherals::SYSTEM::regs();
+            system
+                .perip_clk_en1()
+                .read()
+                .usb_device_clk_en()
+                .bit_is_set()
+                && system
+                    .perip_rst_en1()
+                    .read()
+                    .usb_device_rst()
+                    .bit_is_clear()
+        }
         _ => {
             let conf = crate::peripherals::PCR::regs().usb_device_conf().read();
             conf.usb_device_clk_en().bit_is_set() && conf.usb_device_rst_en().bit_is_clear()

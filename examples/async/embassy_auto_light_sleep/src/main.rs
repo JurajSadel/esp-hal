@@ -12,7 +12,9 @@
 //! observe the chip waking from light sleep via the timer (`WakeupSource::Timer`)
 //! or via the BOOT button (`WakeupSource::Gpio`).
 //!
-//! Use the UART port for this example - USB Serial/JTAG will break when the device enters sleep.
+//! Use the UART port for this example. A USB host on USB Serial/JTAG keeps
+//! more of the chip powered in light sleep, and ESP32-C3 and ESP32-S3 stay
+//! awake while a host is connected.
 
 //% CHIP_FILTER: sleep_driver_supported && sleep_light_sleep
 
@@ -143,7 +145,7 @@ async fn wake_lock_demo() {
 async fn main(spawner: Spawner) {
     let p = esp_hal::init(esp_hal::Config::default());
 
-    // Log on UART0's default TX pin: USB-Serial-JTAG disconnects while the chip sleeps.
+    // Log on UART0's default TX pin.
     esp_log::init_uart!(p);
 
     let timg0 = TimerGroup::new(p.TIMG0);
